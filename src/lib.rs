@@ -45,6 +45,7 @@ use stream::Stream;
 
 /// The `AsyncAPI` contract, bare or bound to a channel.
 #[cfg(feature = "default")]
+#[derive(Debug)]
 pub struct AsyncApi {
     descriptor: ContractDescriptor,
     channel: Option<String>,
@@ -56,7 +57,7 @@ impl AsyncApi {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            descriptor: descriptor("asyncapi"),
+            descriptor: descriptor("asyncapi".to_string()),
             channel: None,
         }
     }
@@ -65,7 +66,7 @@ impl AsyncApi {
     #[must_use]
     pub fn of(channel: &str) -> Self {
         Self {
-            descriptor: descriptor(&format!("asyncapi:{channel}")),
+            descriptor: descriptor(format!("asyncapi:{channel}")),
             channel: Some(channel.to_string()),
         }
     }
@@ -85,9 +86,9 @@ impl Default for AsyncApi {
 }
 
 #[cfg(feature = "default")]
-fn descriptor(id: &str) -> ContractDescriptor {
+fn descriptor(id: String) -> ContractDescriptor {
     ContractDescriptor {
-        id: ContractId(id.to_string()),
+        id: ContractId(id),
         version: "1".to_string(),
         representation: "application/vnd.aai.asyncapi+json".to_string(),
     }
@@ -190,11 +191,14 @@ impl Contract for AsyncApi {
     }
 
     fn identify(&self, stream: &Stream) -> Result<bool, ContractError> {
-        if stream.media_type().is_some_and(|m| {
-            let base = m.split(';').next().unwrap_or("").trim();
-            base.eq_ignore_ascii_case("application/vnd.aai.asyncapi+json")
-                || base.eq_ignore_ascii_case("application/vnd.aai.asyncapi")
-        }) {
+        if stream
+            .media_type()
+            .map(contract::media::essence)
+            .is_some_and(|essence| {
+                essence.eq_ignore_ascii_case("application/vnd.aai.asyncapi+json")
+                    || essence.eq_ignore_ascii_case("application/vnd.aai.asyncapi")
+            })
+        {
             return Ok(true);
         }
         let Ok(text) = contract::text(stream)? else {
@@ -229,6 +233,7 @@ impl Contract for AsyncApi {
 /// Loads the contract a Location names: an empty reference is the bare
 /// contract, anything else a channel, `orders/placed`.
 #[cfg(feature = "default")]
+#[derive(Debug)]
 pub struct AsyncApiFactory;
 
 #[cfg(feature = "default")]
@@ -274,32 +279,44 @@ mod tests {
     #[test]
     fn a_sound_description_holds_bare_and_bound_in_both_versions() {
         let bare = AsyncApi::new();
-        assert!(bare.identify(&stream(V2, None)).expect("identify"));
+        assert!(
+            bare.identify(&stream(V2, None))
+                .expect("the Stream should be looked at")
+        );
         assert!(
             bare.identify(&stream("{}", Some("application/vnd.aai.asyncapi+json")))
-                .expect("identify")
+                .expect("the Stream should be looked at")
         );
         assert!(
             !bare
                 .identify(&stream("{\"openapi\":1}", None))
-                .expect("identify")
+                .expect("the Stream should be looked at")
         );
         for text in [V2, V3] {
-            let result = bare.validate(&stream(text, None)).expect("validate");
+            let result = bare
+                .validate(&stream(text, None))
+                .expect("the Stream should be judged");
             assert!(result.valid, "{:?}", result.issues);
-            let bound = AsyncApiFactory.load("orders/placed").expect("load");
-            assert!(bound.validate(&stream(text, None)).expect("validate").valid);
+            let bound = AsyncApiFactory
+                .load("orders/placed")
+                .expect("the reference should load");
+            assert!(
+                bound
+                    .validate(&stream(text, None))
+                    .expect("the Stream should be judged")
+                    .valid
+            );
         }
         assert!(
             AsyncApi::of("placed")
                 .validate(&stream(V3, None))
-                .expect("validate")
+                .expect("the Stream should be judged")
                 .valid
         );
         assert_eq!(
             AsyncApiFactory
                 .load("orders/placed")
-                .expect("load")
+                .expect("the reference should load")
                 .descriptor()
                 .id
                 .0,
@@ -309,7 +326,7 @@ mod tests {
         assert!(
             !AsyncApiFactory
                 .load(" ")
-                .expect("bare")
+                .expect("an empty reference should load the bare contract")
                 .descriptor()
                 .id
                 .0
@@ -324,7 +341,7 @@ mod tests {
             .replace("\"asyncapi\": \"2.6.0\"", "\"asyncapi\": \"1.0\"");
         let result = AsyncApi::new()
             .validate(&stream(&broken, None))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(result.issues.len(), 2, "{:?}", result.issues);
         assert_eq!(
             result.issues[0].message,
@@ -337,7 +354,7 @@ mod tests {
         let no_channel = V3.replace(r##""channel": {"$ref": "#/channels/placed"}"##, "\"x\": 1");
         let result = AsyncApi::new()
             .validate(&stream(&no_channel, None))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(
             result.issues[0].message,
             "an operation without a channel $ref"
@@ -348,7 +365,7 @@ mod tests {
         );
         let result = AsyncApi::of("orders/cancelled")
             .validate(&stream(V2, None))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(result.issues[0].code, "channel");
         assert_eq!(
             result.issues[0].message,
@@ -360,25 +377,25 @@ mod tests {
     fn what_is_not_a_description_does_not_hold() {
         let result = AsyncApi::new()
             .validate(&stream("7", None))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(result.issues[0].code, "malformed");
         let result = AsyncApi::new()
             .validate(&stream("{", None))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(result.issues[0].code, "malformed");
         let result = AsyncApi::new()
             .validate(&stream(
                 r#"{"asyncapi":"2.0.0","info":{"title":"t","version":"1"}}"#,
                 None,
             ))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(result.issues[0].message, "channels is missing");
         let result = AsyncApi::new()
             .validate(&stream(
                 r#"{"asyncapi":"2.0.0","info":{},"channels":[]}"#,
                 None,
             ))
-            .expect("validate");
+            .expect("the Stream should be judged");
         assert_eq!(result.issues.len(), 3);
     }
 
@@ -390,12 +407,12 @@ mod tests {
         assert!(AsyncApiFactory.open(Applies::Both, &[]).is_ok(), "bare");
         let bound = AsyncApiFactory
             .open(Applies::Receive, &[given("reference", "orders/placed")])
-            .expect("bound");
+            .expect("the reference should open the bound contract");
         assert!(bound.descriptor().id.0.contains("asyncapi:orders/placed"));
         let refused = AsyncApiFactory
             .open(Applies::Send, &[given("unheard_of", "x")])
             .err()
-            .expect("an unknown setting is refused");
+            .expect("an unknown setting should be refused");
         assert!(
             refused.message.contains("unheard_of"),
             "{}",
