@@ -214,11 +214,13 @@ impl Contract for AsyncApi {
     }
 
     fn validate(&self, stream: &Stream) -> Result<ValidationResult, ContractError> {
-        let document: Value = match serde_json::from_slice(stream.load()?) {
+        let document: Value = match contract::document::json(stream.load()?) {
             Ok(document) => document,
             Err(error) => {
-                return Ok(ValidationResult::of(vec![ValidationIssue::malformed(
+                return Ok(ValidationResult::of(vec![ValidationIssue::at(
+                    "malformed",
                     format!("not JSON: {error}"),
+                    format!("line {} column {}", error.line(), error.column()),
                 )]));
             }
         };
