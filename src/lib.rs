@@ -96,7 +96,7 @@ fn descriptor(id: String) -> ContractDescriptor {
     ContractDescriptor {
         id: ContractId(id),
         version: "1".to_string(),
-        representation: "application/vnd.aai.asyncapi+json".to_string(),
+        representation: codec::mime::ASYNCAPI_JSON.to_string(),
     }
 }
 
@@ -201,7 +201,7 @@ impl Contract for AsyncApi {
             .media_type()
             .map(contract::media::essence)
             .is_some_and(|essence| {
-                essence.eq_ignore_ascii_case("application/vnd.aai.asyncapi+json")
+                essence.eq_ignore_ascii_case(codec::mime::ASYNCAPI_JSON)
                     || essence.eq_ignore_ascii_case("application/vnd.aai.asyncapi")
             })
         {
@@ -292,7 +292,7 @@ mod tests {
                 .expect("the Stream should be looked at")
         );
         assert!(
-            bare.identify(&stream("{}", Some("application/vnd.aai.asyncapi+json")))
+            bare.identify(&stream("{}", Some(codec::mime::ASYNCAPI_JSON)))
                 .expect("the Stream should be looked at")
         );
         assert!(
