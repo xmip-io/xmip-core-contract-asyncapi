@@ -47,7 +47,7 @@ use contract::{
 #[cfg(feature = "default")]
 use serde_json::Value;
 #[cfg(feature = "default")]
-use stream::Stream;
+use stream::XmipStream;
 
 /// The `AsyncAPI` contract, bare or bound to a channel.
 #[cfg(feature = "default")]
@@ -196,7 +196,7 @@ impl Contract for AsyncApi {
         &self.descriptor
     }
 
-    fn identify(&self, stream: &Stream) -> Result<bool, ContractError> {
+    fn identify(&self, stream: &XmipStream) -> Result<bool, ContractError> {
         if stream
             .media_type()
             .map(contract::media::essence)
@@ -213,7 +213,7 @@ impl Contract for AsyncApi {
         Ok(text.contains("\"asyncapi\""))
     }
 
-    fn validate(&self, stream: &Stream) -> Result<ValidationResult, ContractError> {
+    fn validate(&self, stream: &XmipStream) -> Result<ValidationResult, ContractError> {
         let document: Value = match contract::document::json(stream.load()?) {
             Ok(document) => document,
             Err(error) => {
