@@ -214,8 +214,8 @@ impl Contract for AsyncApi {
     }
 
     fn validate(&self, stream: &BaseStream) -> Result<ValidationResult, ContractError> {
-        let document: Value = match contract::document::json(stream.load()?) {
-            Ok(document) => document,
+        let document = match contract::document::json(stream.load()?) {
+            Ok(document) => stream.is_form(document),
             Err(error) => {
                 return Ok(ValidationResult::of(vec![ValidationIssue::at(
                     "malformed",
@@ -283,6 +283,16 @@ mod tests {
         "channels": {"placed": {"address": "orders/placed"}},
         "operations": {"onPlaced": {"action": "receive", "channel": {"$ref": "#/channels/placed"}}}
     }"##;
+
+    #[test]
+    fn what_was_parsed_to_judge_is_what_a_path_reads() {
+        let orders = stream(V2, None);
+        let _kept = orders.keep_forms();
+        let judged = AsyncApi::new().validate(&orders);
+        assert!(judged.expect("the Stream should be judged").valid);
+        let read = orders.form(|_| Err::<Value, _>("parsed again"));
+        assert_eq!(read.expect("the value judged")["asyncapi"], "2.6.0");
+    }
 
     #[test]
     fn a_sound_description_holds_bare_and_bound_in_both_versions() {
